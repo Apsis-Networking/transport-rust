@@ -52,6 +52,26 @@ receiver confirmation, including the midpoint acknowledgement and any socket
 change. It reports `handshake_us` separately. Use `peer_changed` to check the
 server's observation and `rebind_requested` to check the client configuration.
 
-This [first version](docs/specs/) supports QUIC only. A loopback port change
+A loopback port change
 exercises rebinding. Measuring a handover between links requires a test
 network with distinct paths.
+
+## Linux Multipath TCP
+
+Use Linux with MPTCP enabled and iproute2 with MPTCP support. Start these
+commands in separate terminals within the default 30-second deadline.
+
+```sh
+target/debug/transport-rust mptcp-server --listen 127.0.0.1:5001
+target/debug/transport-rust mptcp-client --connect 127.0.0.1:5001 --bytes 1048576
+```
+
+The client opens a native MPTCP socket and checks negotiation with
+`ss -M` on its exact endpoint pair. Missing evidence or TCP fallback
+fails the run. The two samples report additional subflows at the start
+and end, excluding the initial path. These snapshots can miss short-lived
+paths. Goodput excludes the sampling time. Use `--bind IP:PORT` to choose
+the initial source. The [Linux path manager](https://docs.kernel.org/networking/mptcp.html)
+controls further paths. The tool leaves its settings alone.
+
+MPTCP mode sends a fixed test payload in cleartext. Use an isolated lab.

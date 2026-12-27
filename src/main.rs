@@ -1,4 +1,6 @@
-//! Single-connection QUIC transfer with an optional client UDP socket change.
+//! Measure QUIC and Linux Multipath TCP transfers.
+#[cfg(target_os = "linux")]
+mod mptcp;
 use std::{
     error::Error,
     net::{SocketAddr, UdpSocket},
@@ -31,6 +33,22 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Role {
+    /// Receive one Linux Multipath TCP transfer.
+    #[cfg(target_os = "linux")]
+    MptcpServer {
+        #[arg(long)]
+        listen: SocketAddr,
+    },
+    /// Upload over Linux Multipath TCP and report negotiated subflows.
+    #[cfg(target_os = "linux")]
+    MptcpClient {
+        #[arg(long)]
+        connect: SocketAddr,
+        #[arg(long)]
+        bind: Option<SocketAddr>,
+        #[arg(long,default_value_t=1048576, value_parser=clap::value_parser!(u64).range(2..=MAX_BYTES))]
+        bytes: u64,
+    },
     /// Accept one transfer and report the observed client address change.
     Server {
         #[arg(long, default_value = "127.0.0.1:4433")]
@@ -71,6 +89,14 @@ async fn main() -> Result<()> {
 
 async fn run(role: Role) -> Result<()> {
     match role {
+        #[cfg(target_os = "linux")]
+        Role::MptcpServer { listen } => mptcp::receive(listen).await,
+        #[cfg(target_os = "linux")]
+        Role::MptcpClient {
+            connect,
+            bind,
+            bytes,
+        } => mptcp::send(connect, bind, bytes).await,
         Role::Server { listen, cert, key } => {
             let chain =
                 CertificateDer::pem_file_iter(cert)?.collect::<std::result::Result<Vec<_>, _>>()?;

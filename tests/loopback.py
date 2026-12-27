@@ -46,3 +46,29 @@ with tempfile.TemporaryDirectory() as tmp:
     run(path, 262145, True)
     run(path, 10, False, "wrong.invalid")
 print("QUIC transfer, rebinding and identity checks passed")
+
+
+def mptcp():
+    with sp.Popen([exe, "--timeout", "6", "mptcp-server", "--listen", "127.0.0.1:0"],
+                  stdout=sp.PIPE, text=True) as server:
+        try:
+            address = json.loads(server.stdout.readline())["listening"]
+            client = sp.run([exe, "--timeout", "5", "mptcp-client", "--connect",
+                             address, "--bytes", "65537"], text=True, timeout=7,
+                            capture_output=True, check=True)
+            result = json.loads(client.stdout)
+            received = json.loads(server.communicate(timeout=5)[0])
+            assert server.returncode == 0
+            assert result["protocol"] == "mptcp"
+            assert result["bytes"] == received["bytes"] == 65537
+            assert result["goodput_bps"] > 0
+            assert result["additional_subflows_start"] >= 0
+            assert result["additional_subflows_end"] >= 0
+        finally:
+            if server.poll() is None:
+                server.kill()
+
+
+if __name__ == "__main__":
+    mptcp()
+    print("MPTCP confirmed transfer and subflow samples passed")
